@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AIOS Academy — Build Your Own Dashboard</title>
+<link href="https://fonts.googleapis.com/css2?family=Marcellus&family=Spline+Sans+Mono:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --void:#07070a; --panel:rgba(16,15,18,.8); --gold:#d8b45a; --gold-hi:#f6dd97;
+  --gold-dim:#8a7134; --bone:#e9e2cf; --ash:#8f8875; --line:rgba(216,180,90,.22);
+  --warn:#c98b4e; --green:#a8c97e;
+  --mono:'Spline Sans Mono',monospace; --disp:'Marcellus',serif;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%}
+body{background:var(--void);color:var(--bone);font-family:var(--mono);font-size:13px;overflow:hidden}
+body::before{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;
+  background:radial-gradient(1100px 650px at 50% 30%,rgba(216,180,90,.06),transparent 60%)}
+#app{position:relative;z-index:2;height:100vh;display:grid;gap:10px;padding:10px;
+  grid-template-rows:52px 1fr;grid-template-columns:250px 1fr 1.15fr;
+  grid-template-areas:"hd hd hd" "palette work preview"}
+header{grid-area:hd;display:flex;align-items:center;gap:16px;padding:0 16px;border:1px solid var(--line);background:var(--panel)}
+.brand{font-family:var(--disp);font-size:18px;letter-spacing:.3em;color:var(--gold-hi);white-space:nowrap}
+.brand em{font-style:normal;color:var(--ash);font-size:11px;letter-spacing:.18em;margin-left:8px}
+#lvl-map{display:flex;gap:7px;margin-left:auto;align-items:center}
+.lvl-node{width:26px;height:26px;transform:rotate(45deg);border:1px solid var(--gold-dim);display:flex;align-items:center;justify-content:center;cursor:pointer;transition:.2s;position:relative}
+.lvl-node span{transform:rotate(-45deg);font-size:10px;color:var(--ash)}
+.lvl-node.done{background:var(--gold);border-color:var(--gold);box-shadow:0 0 10px rgba(216,180,90,.5)}
+.lvl-node.done span{color:#141005;font-weight:600}
+.lvl-node.current{border-color:var(--gold-hi);box-shadow:0 0 12px rgba(246,221,151,.4)}
+.lvl-node.current span{color:var(--gold-hi)}
+.lvl-node.locked{opacity:.3;cursor:not-allowed}
+#save-tools{display:flex;gap:8px;margin-left:14px}
+.btn{background:transparent;border:1px solid var(--gold-dim);color:var(--gold);font-family:var(--mono);
+  font-size:9px;letter-spacing:.16em;text-transform:uppercase;padding:6px 11px;cursor:pointer;transition:.2s;white-space:nowrap}
+.btn:hover{border-color:var(--gold-hi);color:var(--gold-hi);box-shadow:0 0 12px rgba(216,180,90,.25)}
+.btn.solid{background:var(--gold);color:#141005;border-color:var(--gold);font-weight:600}
+.btn.solid:hover{background:var(--gold-hi)}
+.panel{border:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;min-height:0;position:relative}
+.ptitle{font-family:var(--disp);letter-spacing:.26em;font-size:11.5px;color:var(--gold);padding:12px 14px 10px;border-bottom:1px solid rgba(216,180,90,.14);text-transform:uppercase;display:flex;align-items:center;gap:8px;flex:none}
+.ptitle .tag{margin-left:auto;font-family:var(--mono);font-size:8.5px;letter-spacing:.1em;color:var(--ash)}
+.pbody{flex:1;overflow-y:auto;min-height:0;padding:10px;scrollbar-width:thin;scrollbar-color:var(--gold-dim) transparent}
+.pbody::-webkit-scrollbar{width:4px}.pbody::-webkit-scrollbar-thumb{background:var(--gold-dim)}
+/* palette */
+#palette{grid-area:palette}
+.pal-block{border:1px solid var(--gold-dim);background:rgba(216,180,90,.07);padding:9px 11px;margin-bottom:8px;cursor:pointer;transition:.15s;position:relative}
+.pal-block:hover{border-color:var(--gold-hi);background:rgba(216,180,90,.13);transform:translateX(3px)}
+.pal-block .bl-name{font-size:11px;color:var(--gold-hi);letter-spacing:.04em}
+.pal-block .bl-desc{font-size:9px;color:var(--ash);margin-top:3px;line-height:1.4}
+.pal-block::after{content:'+';position:absolute;right:9px;top:8px;color:var(--gold-dim);font-size:13px}
+/* workspace */
+#work{grid-area:work}
+#stack{min-height:100%;padding-bottom:60px}
+.blk{border:1px solid var(--gold);background:linear-gradient(180deg,rgba(216,180,90,.14),rgba(216,180,90,.07));
+  padding:8px 10px;margin-bottom:6px;position:relative;cursor:grab;user-select:none}
+.blk.dragging{opacity:.4}
+.blk .bl-head{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:11px;color:var(--bone)}
+.blk .bl-kw{color:var(--gold-hi);letter-spacing:.05em}
+.blk input,.blk select{background:rgba(7,7,10,.7);border:1px solid rgba(216,180,90,.35);color:var(--gold-hi);
+  font-family:var(--mono);font-size:10.5px;padding:3px 6px;outline:none;width:auto}
+.blk input[type=number]{width:56px}
+.blk input[type=text]{width:120px}
+.blk .bl-x{position:absolute;right:6px;top:5px;color:var(--gold-dim);cursor:pointer;font-size:12px;padding:2px 5px}
+.blk .bl-x:hover{color:var(--warn)}
+.blk::before{content:'⋮⋮';position:absolute;left:-1px;top:0;bottom:0;display:flex;align-items:center;
+  color:rgba(216,180,90,.35);font-size:9px;padding:0 3px;letter-spacing:-2px}
+.blk .bl-head{padding-left:12px}
+#stack .drop-hint{border:1px dashed rgba(216,180,90,.4);height:34px;margin-bottom:6px;display:none}
+#empty-hint{color:var(--ash);font-size:10.5px;line-height:1.8;padding:16px 8px;letter-spacing:.05em}
+#empty-hint b{color:var(--gold)}
+/* code view */
+#codeview{flex:none;border-top:1px solid rgba(216,180,90,.14);max-height:0;overflow:hidden;transition:max-height .3s;background:rgba(5,5,7,.6)}
+#codeview.open{max-height:180px;overflow-y:auto}
+#codeview pre{padding:12px 14px;font-size:10px;line-height:1.7;color:var(--green);white-space:pre-wrap}
+#codeview pre .kw{color:var(--gold)}
+/* preview */
+#preview{grid-area:preview}
+#pv-wrap{flex:1;position:relative;min-height:0;background:#0a0a0d;overflow:hidden}
+#pv{position:absolute;inset:0;width:100%;height:100%}
+#pv-title{position:absolute;top:12px;left:0;right:0;text-align:center;pointer-events:none;font-family:var(--disp);
+  letter-spacing:.4em;font-size:13px;color:var(--gold);text-transform:uppercase;opacity:0}
+#pv-roadmap{position:absolute;top:12px;left:12px;width:190px;pointer-events:none;display:none;
+  border:1px solid var(--line);background:rgba(10,10,13,.85);padding:8px 0}
+#pv-roadmap .rt{font-family:var(--disp);font-size:9.5px;letter-spacing:.25em;color:var(--gold);padding:2px 10px 7px;text-transform:uppercase;border-bottom:1px solid rgba(216,180,90,.12);margin-bottom:4px}
+#pv-roadmap .ri{display:flex;align-items:center;gap:7px;padding:4px 10px;font-size:9.5px}
+#pv-roadmap .ri i{width:8px;height:8px;transform:rotate(45deg);border:1px solid var(--gold-dim);flex:none}
+#pv-roadmap .ri[data-st="built"] i{background:var(--gold);border-color:var(--gold)}
+#pv-roadmap .ri[data-st="progress"] i{background:linear-gradient(135deg,var(--gold) 50%,transparent 50%)}
+#pv-roadmap .ri em{margin-left:auto;font-style:normal;font-size:7.5px;letter-spacing:.14em;color:var(--gold-dim);text-transform:uppercase}
+#pv-voice{position:absolute;bottom:12px;left:12px;right:12px;display:none;border:1px solid var(--line);
+  background:rgba(10,10,13,.9);padding:10px 12px}
+#pv-voice .vrow{display:flex;gap:8px}
+#pv-voice input{flex:1;background:rgba(216,180,90,.06);border:1px solid rgba(216,180,90,.3);color:var(--bone);
+  font-family:var(--mono);font-size:10.5px;padding:6px 9px;outline:none}
+#pv-voice .vout{margin-top:8px;font-size:10.5px;color:var(--gold-hi);min-height:15px;line-height:1.5}
+#pv-tip{position:absolute;pointer-events:none;background:rgba(10,9,11,.95);border:1px solid var(--gold-dim);
+  padding:5px 9px;font-size:9.5px;color:var(--gold-hi);opacity:0;transition:opacity .1s;z-index:10}
+/* goal bar */
+#goal{flex:none;border-top:1px solid rgba(216,180,90,.14);padding:11px 14px;background:rgba(8,8,10,.5)}
+#goal-story{font-size:10px;color:var(--ash);line-height:1.6;margin-bottom:7px}
+#goal-line{display:flex;align-items:center;gap:10px}
+#goal-txt{font-size:10.5px;color:var(--bone);letter-spacing:.03em;flex:1;line-height:1.5}
+#goal-txt b{color:var(--gold-hi)}
+#hint-txt{font-size:9.5px;color:var(--warn);margin-top:7px;display:none;line-height:1.5}
+/* modal */
+#win{position:fixed;inset:0;z-index:100;background:rgba(4,4,6,.85);display:none;align-items:center;justify-content:center}
+#win.show{display:flex}
+#win-box{width:min(460px,90vw);background:#0c0b0e;border:1px solid var(--gold);padding:34px;text-align:center;box-shadow:0 0 80px rgba(216,180,90,.2)}
+#win-box .wd{width:52px;height:52px;margin:0 auto 18px;transform:rotate(45deg);background:var(--gold);box-shadow:0 0 30px rgba(216,180,90,.6);animation:wp 1.6s infinite}
+@keyframes wp{0%,100%{box-shadow:0 0 20px rgba(216,180,90,.4)}50%{box-shadow:0 0 44px rgba(246,221,151,.8)}}
+#win-box h2{font-family:var(--disp);letter-spacing:.3em;color:var(--gold-hi);font-size:19px;margin-bottom:8px;text-transform:uppercase}
+#win-sub{font-size:10px;letter-spacing:.2em;color:var(--gold-dim);text-transform:uppercase;margin-bottom:16px}
+#win-lore{font-size:11px;color:var(--ash);line-height:1.8;margin-bottom:22px}
+#win-lore b{color:var(--gold)}
+@media (max-width:1000px){
+  #app{grid-template-columns:1fr 1fr;grid-template-rows:52px auto 1fr;overflow-y:auto;height:auto;
+    grid-template-areas:"hd hd" "palette work" "preview preview"}
+  body{overflow:auto} #preview{min-height:480px}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="brand">AIOS ACADEMY<em>// FORGE YOUR OWN DASHBOARD</em></div>
+    <div id="lvl-map"></div>
+    <div id="save-tools">
+      <button class="btn" id="code-btn">View JS</button>
+      <button class="btn" id="reset-btn">Reset Level</button>
+    </div>
+  </header>
+
+  <div class="panel" id="palette">
+    <div class="ptitle">Blocks<span class="tag">click to add</span></div>
+    <div class="pbody" id="pal-body"></div>
+  </div>
+
+  <div class="panel" id="work">
+    <div class="ptitle">Your Program<span class="tag">drag to reorder</span></div>
+    <div class="pbody"><div id="stack"></div>
+      <div id="empty-hint">Your program is empty.<br><br>Click a block on the left to add it here. Blocks run <b>top to bottom</b> — just like real code. The preview updates <b>instantly</b> with every change.</div>
+    </div>
+    <div id="codeview"><pre id="code-pre"></pre></div>
+    <div id="goal">
+      <div id="goal-story"></div>
+      <div id="goal-line">
+        <div id="goal-txt"></div>
+        <button class="btn" id="hint-btn">Hint</button>
+        <button class="btn solid" id="check-btn">Check ◈</button>
+      </div>
+      <div id="hint-txt"></div>
+    </div>
+  </div>
+
+  <div class="panel" id="preview">
+    <div class="ptitle">Live Preview<span class="tag" id="pv-tag">your dashboard, being born</span></div>
+    <div id="pv-wrap">
+      <canvas id="pv"></canvas>
+      <div id="pv-title"></div>
+      <div id="pv-roadmap"></div>
+      <div id="pv-voice">
+        <div class="vrow"><input id="pv-vin" placeholder="test your voice rules — type and press Enter"><button class="btn" id="pv-vgo">Ask</button></div>
+        <div class="vout" id="pv-vout"></div>
+      </div>
+      <div id="pv-tip"></div>
+    </div>
+  </div>
+</div>
+
+<div id="win">
+  <div id="win-box">
+    <div class="wd"></div>
+    <h2 id="win-h">Level Complete</h2>
+    <div id="win-sub"></div>
+    <div id="win-lore"></div>
+    <button class="btn solid" id="win-next">Next Level ▸</button>
+    <button class="btn" id="win-stay" style="margin-left:8px">Keep Tinkering</button>
+  </div>
+</div>
+
+<script>
+/* ================= BLOCK REGISTRY ================= */
+const CLUSTER_OPTS = ['pine','school','youtube','trading','memory'];
+const CLUSTER_COLORS = {pine:'#f0c86a',school:'#d8b45a',youtube:'#e8a84e',trading:'#f6dd97',memory:'#fff2c9'};
+const BLOCKS = {
+  bg: { name:'set background', desc:'paint the void — every dashboard starts with darkness',
+    params:[{k:'shade',kind:'sel',opts:['obsidian','midnight blue','deep wine'],def:'obsidian'}],
+    js:p=>`canvas.background('${p.shade}')`,
+    run:(S,p)=>{ S.bg = {'obsidian':'#0a0a0d','midnight blue':'#0a0d16','deep wine':'#120a0e'}[p.shade]; } },
+  title: { name:'draw title', desc:'name your creation in glowing letters',
+    params:[{k:'text',kind:'text',def:'MY CORTEX'}],
+    js:p=>`canvas.title('${p.text}')`,
+    run:(S,p)=>{ S.title = p.text; } },
+  grid: { name:'draw grid lines', desc:'the faint engineering grid behind everything',
+    params:[{k:'spacing',kind:'num',def:60,min:20,max:150}],
+    js:p=>`canvas.grid(${p.spacing})`,
+    run:(S,p)=>{ S.grid = +p.spacing; } },
+  scatter: { name:'scatter neurons', desc:'a loop: draw many glowing dots at random spots',
+    params:[{k:'count',kind:'num',def:30,min:1,max:200},{k:'size',kind:'num',def:3,min:1,max:10}],
+    js:p=>`for (let i = 0; i < ${p.count}; i++) {\n  drawNeuron(random(), random(), ${p.size})\n}`,
+    run:(S,p)=>{ for(let i=0;i<+p.count;i++) S.neurons.push({x:S.rng(),y:S.rng(),r:+p.size,c:'#d8b45a',cl:null}); } },
+  cluster: { name:'create sector', desc:'a variable: a named region with its own color + home position',
+    params:[{k:'name',kind:'sel',opts:CLUSTER_OPTS,def:'pine'},{k:'x',kind:'num',def:30,min:5,max:95},{k:'y',kind:'num',def:40,min:5,max:95}],
+    js:p=>`const ${p.name} = sector('${p.name}', x: ${p.x}%, y: ${p.y}%)`,
+    run:(S,p)=>{ S.clusters[p.name] = {x:+p.x/100, y:+p.y/100, c:CLUSTER_COLORS[p.name]||'#d8b45a'}; } },
+  scatterIn: { name:'grow sector neurons', desc:'scatter neurons around a sector’s home — a loop using a variable',
+    params:[{k:'sector',kind:'sel',opts:CLUSTER_OPTS,def:'pine'},{k:'count',kind:'num',def:20,min:1,max:120}],
+    js:p=>`for (let i = 0; i < ${p.count}; i++) {\n  drawNeuron(near(${p.sector}), ${p.sector}.color)\n}`,
+    run:(S,p)=>{ const cl=S.clusters[p.sector]; if(!cl){S.err='sector "'+p.sector+'" doesn’t exist yet — create it first (blocks run top to bottom!)';return;}
+      for(let i=0;i<+p.count;i++){ const a=S.rng()*Math.PI*2, r=Math.sqrt(S.rng())*0.13;
+        S.neurons.push({x:cl.x+Math.cos(a)*r*1.4, y:cl.y+Math.sin(a)*r, r:2+S.rng()*2.5, c:cl.c, cl:p.sector}); } } },
+  linkNear: { name:'link neighbors', desc:'connect each neuron to its nearest kin — synapses form',
+    params:[{k:'links',kind:'num',def:2,min:1,max:5}],
+    js:p=>`neurons.forEach(n => {\n  connect(n, nearest(n, ${p.links}))\n})`,
+    run:(S,p)=>{ const k=+p.links, N=S.neurons; if(N.length<2){S.err='no neurons to link — scatter some first';return;}
+      N.forEach((n,i)=>{ const d=N.map((m,j)=>({j,dd:(n.x-m.x)**2+(n.y-m.y)**2})).filter(o=>o.j!==i).sort((a,b)=>a.dd-b.dd);
+        for(let t=0;t<Math.min(k,d.length);t++){ const j=d[t].j; S.links.add(i<j?i+'-'+j:j+'-'+i); } }); } },
+  linkRandom: { name:'link random pairs', desc:'wild synapses between strangers',
+    params:[{k:'count',kind:'num',def:15,min:1,max:100}],
+    js:p=>`for (let i = 0; i < ${p.count}; i++) {\n  connect(randomNeuron(), randomNeuron())\n}`,
+    run:(S,p)=>{ const N=S.neurons; if(N.length<2){S.err='no neurons to link — scatter some first';return;}
+      for(let t=0;t<+p.count;t++){ const i=(S.rng()*N.length)|0, j=(S.rng()*N.length)|0; if(i!==j) S.links.add(i<j?i+'-'+j:j+'-'+i); } } },
+  pulse: { name:'fire pulses', desc:'an event on a timer: light travels the synapses',
+    params:[{k:'every_ms',kind:'num',def:300,min:60,max:2000},{k:'speed',kind:'num',def:5,min:1,max:10}],
+    js:p=>`setInterval(() => {\n  firePulse(randomLink(), speed: ${p.speed})\n}, ${p.every_ms})`,
+    run:(S,p)=>{ S.pulseCfg = {every:+p.every_ms, speed:+p.speed}; } },
+  hover: { name:'sense the mouse', desc:'an event: when the mouse nears a neuron, it wakes',
+    params:[{k:'glow',kind:'sel',opts:['soft','bright'],def:'bright'}],
+    js:p=>`onMouseMove(m => {\n  const n = nearestNeuron(m)\n  if (dist(n, m) < 15) n.wake('${p.glow}')\n})`,
+    run:(S,p)=>{ S.hover = {glow:p.glow}; } },
+  tooltip: { name:'show label on hover', desc:'a conditional: IF hovering a neuron THEN show its name',
+    params:[{k:'show',kind:'sel',opts:['name','name + sector'],def:'name + sector'}],
+    js:p=>`if (hovered) {\n  tooltip.show(hovered.${p.show==='name'?'name':'name, hovered.sector'})\n}`,
+    run:(S,p)=>{ S.tooltip = {mode:p.show}; } },
+  rmItem: { name:'add roadmap item', desc:'data: one row in your build plan',
+    params:[{k:'text',kind:'text',def:'My Module'},{k:'status',kind:'sel',opts:['built','progress','planned'],def:'planned'}],
+    js:p=>`roadmap.push({ name: '${p.text}', status: '${p.status}' })`,
+    run:(S,p)=>{ S.roadmap.push({t:p.text, st:p.status}); } },
+  rmRender: { name:'render roadmap panel', desc:'data → pixels: loop the list, draw each row, style by status',
+    params:[],
+    js:()=>`roadmap.forEach(item => {\n  drawRow(item.name)\n  if (item.status === 'built') fillDiamond()\n})`,
+    run:(S)=>{ S.rmShow = true; } },
+  vRule: { name:'add voice rule', desc:'a conditional: IF the question contains a word THEN answer',
+    params:[{k:'hears',kind:'text',def:'status'},{k:'says',kind:'text',def:'All systems gold.'}],
+    js:p=>`if (question.includes('${p.hears}')) {\n  speak('${p.says}')\n}`,
+    run:(S,p)=>{ S.rules.push({k:p.hears.toLowerCase(), a:p.says}); } },
+  vFallback: { name:'set fallback reply', desc:'the else branch: what to say when nothing matches',
+    params:[{k:'says',kind:'text',def:'I do not know that yet.'}],
+    js:p=>`else {\n  speak('${p.says}')\n}`,
+    run:(S,p)=>{ S.fallback = p.says; } },
+};
+
+/* ================= ENGINE ================= */
+let program = [];       // [{type, params:{}}]
+let state = null;       // rebuilt on every change
+const stackEl = document.getElementById('stack');
+function freshState(){
+  let seed = 42;
+  return { rng(){ seed=(seed*16807)%2147483647; return seed/2147483647; },
+    bg:null, title:'', grid:0, neurons:[], links:new Set(), clusters:{},
+    pulseCfg:null, hover:null, tooltip:null, roadmap:[], rmShow:false,
+    rules:[], fallback:null, err:null, voiceTested:false, hoverSeen:false };
+}
+function runProgram(){
+  const keepTested = state ? state.voiceTested : false;
+  const keepHover = state ? state.hoverSeen : false;
+  state = freshState();
+  state.voiceTested = keepTested; state.hoverSeen = keepHover;
+  for(const b of program){
+    if(state.err) break;
+    BLOCKS[b.type].run(state, b.params);
+  }
+  pulses.length = 0;
+  syncOverlays();
+  renderCode();
+  save();
+}
+function addBlock(type){
+  const def = BLOCKS[type];
+  const params = {};
+  def.params.forEach(p=>params[p.k]=p.def);
+  program.push({type, params});
+  renderStack(); runProgram();
+}
+function renderStack(){
+  stackEl.innerHTML='';
+  document.getElementById('empty-hint').style.display = program.length? 'none':'block';
+  program.forEach((b,idx)=>{
+    const def = BLOCKS[b.type];
+    const el = document.createElement('div');
+    el.className='blk'; el.draggable=true; el.dataset.idx=idx;
+    const head = document.createElement('div'); head.className='bl-head';
+    head.appendChild(Object.assign(document.createElement('span'),{className:'bl-kw',textContent:def.name}));
+    def.params.forEach(ps=>{
+      let inp;
+      if(ps.kind==='sel'){ inp=document.createElement('select');
+        ps.opts.forEach(o=>{const op=document.createElement('option');op.value=o;op.textContent=o;inp.appendChild(op);});
+        inp.value=b.params[ps.k];
+      } else { inp=document.createElement('input');
+        inp.type = ps.kind==='num'?'number':'text'; inp.value=b.params[ps.k];
+        if(ps.kind==='num'){ inp.min=ps.min; inp.max=ps.max; } }
+      inp.addEventListener('input',()=>{ b.params[ps.k] = ps.kind==='num'? Math.max(ps.min,Math.min(ps.max,+inp.value||ps.def)) : inp.value; runProgram(); });
+      inp.addEventListener('mousedown',e=>e.stopPropagation());
+      head.appendChild(inp);
+    });
+    const x = document.createElement('span'); x.className='bl-x'; x.textContent='✕';
+    x.onclick=()=>{ program.splice(idx,1); renderStack(); runProgram(); };
+    el.appendChild(head); el.appendChild(x);
+    // drag reorder
+    el.addEventListener('dragstart',e=>{ el.classList.add('dragging'); e.dataTransfer.setData('text/plain',idx); });
+    el.addEventListener('dragend',()=>el.classList.remove('dragging'));
+    el.addEventListener('dragover',e=>e.preventDefault());
+    el.addEventListener('drop',e=>{
+      e.preventDefault();
+      const from = +e.dataTransfer.getData('text/plain'), to = idx;
+      if(from===to) return;
+      const [m] = program.splice(from,1); program.splice(to,0,m);
+      renderStack(); runProgram();
+    });
+    stackEl.appendChild(el);
+  });
+}
+function renderCode(){
+  const lines = program.map(b=>BLOCKS[b.type].js(b.params)).join('\n\n') || '// add blocks to write code';
+  document.getElementById('code-pre').textContent = lines;
+}
+document.getElementById('code-btn').onclick = ()=>document.getElementById('codeview').classList.toggle('open');
+</script>
+
+
+<script>
+/* ================= RENDERER ================= */
+const pv = document.getElementById('pv'), px = pv.getContext('2d');
+const wrap = document.getElementById('pv-wrap');
+let W=0,H=0, mouse={x:-99,y:-99}, hoveredIdx=-1;
+const pulses = [];
+let lastPulse = 0;
+function sizePv(){ W=wrap.clientWidth; H=wrap.clientHeight; pv.width=W*2; pv.height=H*2; px.setTransform(2,0,0,2,0,0); }
+window.addEventListener('resize', sizePv);
+pv.addEventListener('mousemove', e=>{ const r=pv.getBoundingClientRect(); mouse={x:e.clientX-r.left, y:e.clientY-r.top}; });
+pv.addEventListener('mouseleave', ()=>mouse={x:-99,y:-99});
+function nx(n){ return 30 + n.x*(W-60); }
+function ny(n){ return 45 + n.y*(H-110); }
+let T=0;
+function frame(ts){
+  T+=0.016;
+  const S = state;
+  px.clearRect(0,0,W,H);
+  if(!S){ requestAnimationFrame(frame); return; }
+  // background
+  px.fillStyle = S.bg || '#0a0a0d';
+  px.fillRect(0,0,W,H);
+  if(S.grid){
+    px.strokeStyle='rgba(216,180,90,.06)'; px.lineWidth=1;
+    for(let x=0;x<W;x+=S.grid){ px.beginPath();px.moveTo(x,0);px.lineTo(x,H);px.stroke(); }
+    for(let y=0;y<H;y+=S.grid){ px.beginPath();px.moveTo(0,y);px.lineTo(W,y);px.stroke(); }
+  }
+  const links = [...S.links].map(s=>s.split('-').map(Number));
+  // hover detect
+  hoveredIdx=-1;
+  if(S.hover){
+    let bd=15*15;
+    S.neurons.forEach((n,i)=>{ const d=(nx(n)-mouse.x)**2+(ny(n)-mouse.y)**2; if(d<bd){bd=d;hoveredIdx=i;} });
+    if(hoveredIdx>=0) S.hoverSeen = true;
+  }
+  // links
+  px.lineWidth=0.7;
+  links.forEach(([a,b])=>{
+    const na=S.neurons[a], nb=S.neurons[b]; if(!na||!nb) return;
+    const hot = hoveredIdx===a||hoveredIdx===b;
+    px.strokeStyle = hot?'rgba(246,221,151,.8)':'rgba(216,180,90,.16)';
+    px.beginPath(); px.moveTo(nx(na),ny(na)); px.lineTo(nx(nb),ny(nb)); px.stroke();
+  });
+  // pulses
+  if(S.pulseCfg && links.length){
+    if(ts-lastPulse > S.pulseCfg.every){ lastPulse=ts;
+      const e = links[(Math.random()*links.length)|0];
+      pulses.push({a:e[0],b:e[1],t:0,sp:S.pulseCfg.speed*0.003});
+      if(pulses.length>30) pulses.shift();
+    }
+    for(let i=pulses.length-1;i>=0;i--){ const p=pulses[i]; p.t+=p.sp;
+      if(p.t>=1){pulses.splice(i,1);continue;}
+      const na=S.neurons[p.a], nb=S.neurons[p.b]; if(!na||!nb) continue;
+      const x=nx(na)+(nx(nb)-nx(na))*p.t, y=ny(na)+(ny(nb)-ny(na))*p.t;
+      const g=px.createRadialGradient(x,y,0,x,y,6);
+      g.addColorStop(0,'rgba(255,240,190,.95)'); g.addColorStop(1,'rgba(216,180,90,0)');
+      px.fillStyle=g; px.beginPath(); px.arc(x,y,6,0,7); px.fill();
+    }
+  }
+  // neurons
+  S.neurons.forEach((n,i)=>{
+    const tw = 0.8+0.2*Math.sin(T*2+i);
+    const hot = i===hoveredIdx;
+    const r = n.r*tw*(hot?(S.hover.glow==='bright'?1.9:1.4):1);
+    if(hot || n.r>3){
+      const g=px.createRadialGradient(nx(n),ny(n),0,nx(n),ny(n),r*3);
+      g.addColorStop(0,'rgba(246,221,151,'+(hot?0.5:0.22)+')'); g.addColorStop(1,'rgba(216,180,90,0)');
+      px.fillStyle=g; px.beginPath(); px.arc(nx(n),ny(n),r*3,0,7); px.fill();
+    }
+    px.fillStyle = hot?'#fff3cf':n.c;
+    px.beginPath(); px.arc(nx(n),ny(n),r,0,7); px.fill();
+  });
+  // tooltip
+  const tip = document.getElementById('pv-tip');
+  if(S.tooltip && hoveredIdx>=0){
+    const n=S.neurons[hoveredIdx];
+    tip.textContent = 'neuron-'+hoveredIdx + (S.tooltip.mode!=='name'&&n.cl?' · '+n.cl:'');
+    tip.style.opacity=1; tip.style.left=(mouse.x+14)+'px'; tip.style.top=(mouse.y+10)+'px';
+  } else tip.style.opacity=0;
+  // error banner
+  if(S.err){
+    px.fillStyle='rgba(201,139,78,.9)'; px.font='11px Spline Sans Mono';
+    px.fillText('⚠ '+S.err, 16, H-16);
+  }
+  requestAnimationFrame(frame);
+}
+function syncOverlays(){
+  const S=state;
+  const t=document.getElementById('pv-title');
+  t.textContent=S.title; t.style.opacity=S.title?0.95:0;
+  const rm=document.getElementById('pv-roadmap');
+  if(S.rmShow && S.roadmap.length){
+    rm.style.display='block';
+    rm.innerHTML = '<div class="rt">System Build</div>' + S.roadmap.map(r=>
+      `<div class="ri" data-st="${r.st}"><i></i><span>${r.t}</span><em>${r.st}</em></div>`).join('');
+  } else rm.style.display='none';
+  document.getElementById('pv-voice').style.display = (state.rules.length||program.some(b=>b.type==='vRule'||b.type==='vFallback'))?'block':'none';
+}
+document.getElementById('pv-vgo').onclick = ()=>{
+  const q=document.getElementById('pv-vin').value.toLowerCase(); if(!q) return;
+  const hit = state.rules.find(r=>r.k && q.includes(r.k));
+  const out = hit? hit.a : (state.fallback || '…silence. (no rule matched and no fallback set)');
+  document.getElementById('pv-vout').textContent = '◈ ' + out;
+  if(hit) state.voiceTested = true;
+  if('speechSynthesis' in window && hit){ const u=new SpeechSynthesisUtterance(hit.a); u.rate=1.05; speechSynthesis.speak(u); }
+};
+document.getElementById('pv-vin').addEventListener('keydown',e=>{if(e.key==='Enter')document.getElementById('pv-vgo').click();});
+
+/* ================= LEVELS ================= */
+const LEVELS = [
+ { name:'The Void', pal:['bg','title','grid'],
+   story:'Every dashboard begins as darkness. Yours did too — the first line of AIOS set a black canvas before anything could glow.',
+   goal:'Set a <b>background</b>, draw a <b>title</b>, and lay down <b>grid lines</b>. Notice: blocks run top to bottom.',
+   hints:['Click all three blocks in the palette to add them.','Try changing the title text — the preview updates as you type.'],
+   check:S=>S.bg && S.title && S.grid ? null : 'You still need all three: background + title + grid.',
+   lore:'Lesson one: a program is a <b>sequence</b> — instructions executed top to bottom. Your real dashboard opens the exact same way: paint the void, then write AIOS on it.' },
+ { name:'First Neurons', pal:['bg','title','scatter'],
+   story:'Your real cortex holds 227 neurons — one per note in your vault. Time to birth your first ones.',
+   goal:'Scatter at least <b>40 neurons</b> onto your void. Open <b>View JS</b> — see the loop your block wrote.',
+   hints:['Add "scatter neurons" and raise the count to 40+.','One block can repeat work many times — that is a loop: for (let i = 0; i < 40; i++).'],
+   check:S=>S.neurons.length>=40 ? null : 'Not enough neurons yet — you have '+S.neurons.length+', need 40+.',
+   lore:'Lesson two: <b>loops</b>. You did not place 40 dots by hand — you wrote one instruction that ran 40 times. That is how 227 notes become 227 neurons in one line.' },
+ { name:'Sectors', pal:['bg','cluster','scatterIn'],
+   story:'Your brain is not a random soup — Pine notes cluster in one lobe, CU Boulder in another. Regions have names.',
+   goal:'Create <b>3 different sectors</b> at different positions, and grow <b>15+ neurons in each</b>.',
+   hints:['"create sector" first, THEN "grow sector neurons" — order matters, the grower needs the sector to exist.','Give each sector a different x/y so the lobes separate.'],
+   check:S=>{ const cls=Object.keys(S.clusters); if(cls.length<3) return 'Only '+cls.length+' sector(s) exist — create 3.';
+     const counts={}; S.neurons.forEach(n=>{if(n.cl)counts[n.cl]=(counts[n.cl]||0)+1;});
+     const ok=cls.filter(c=>(counts[c]||0)>=15); return ok.length>=3?null:'Each sector needs 15+ neurons ('+cls.map(c=>c+':'+(counts[c]||0)).join(', ')+').'; },
+   lore:'Lesson three: <b>variables</b>. A sector is a named thing that holds values — a position, a color. Define it once, use it many times. If you grow before you create, the program errors: <b>order matters</b>.' },
+ { name:'Synapses', pal:['bg','cluster','scatterIn','linkNear','linkRandom'],
+   story:'A brain without connections is just confetti. Your vault has 235 wikilinks — its synapses.',
+   goal:'Wire up at least <b>60 synapses</b> between your neurons.',
+   hints:['"link neighbors" walks EVERY neuron and connects each to its closest kin.','Mix in "link random pairs" for long-range connections across sectors.'],
+   check:S=>S.links.size>=60?null:'Only '+S.links.size+' synapses — need 60+. (You also need neurons to link!)',
+   lore:'Lesson four: <b>data relationships</b>. Each link is a pair (a, b) stored in a list. Your dashboard draws its 235 edges from exactly such a list — pairs of note-indexes.' },
+ { name:'Pulse', pal:['bg','cluster','scatterIn','linkNear','pulse'],
+   story:'A static brain is a museum. Yours FIRES — golden signals racing along synapses. Time and motion enter your code.',
+   goal:'Build a connected brain and make it <b>fire pulses</b>. Watch light travel your links.',
+   hints:['You need neurons AND links before pulses have anywhere to go.','Lower every_ms = faster firing. This is setInterval — code that runs on a clock.'],
+   check:S=>{ if(!S.pulseCfg) return 'No pulse block yet.'; if(!S.links.size) return 'Pulses need synapses to travel — link something.'; return pulses.length||S.pulseCfg?null:'…'; },
+   lore:'Lesson five: <b>time</b>. setInterval runs your instruction every N milliseconds, forever. Animation is just state changing between frames — your dashboard spawns a pulse every 240ms this same way.' },
+ { name:'Senses', pal:['bg','cluster','scatterIn','linkNear','pulse','hover','tooltip'],
+   story:'Your dashboard feels your cursor — hover a neuron and it wakes, names itself. That is an event listener.',
+   goal:'Add <b>mouse sense</b> + <b>hover labels</b>, then actually hover a neuron in the preview until it glows.',
+   hints:['Add "sense the mouse" and "show label on hover", then move your mouse over a dot in the preview.','Events are code that waits: nothing happens UNTIL the mouse moves near.'],
+   check:S=>{ if(!S.hover) return 'Add the "sense the mouse" block.'; if(!S.tooltip) return 'Add "show label on hover".';
+     return S.hoverSeen?null:'Now prove it — hover a neuron in the preview until it lights up.'; },
+   lore:'Lesson six: <b>events + conditionals</b>. onMouseMove fires on movement; an IF decides whether you are close enough to a neuron. Input → condition → reaction: that is every interactive interface ever built.' },
+ { name:'The Roadmap', pal:['bg','title','rmItem','rmRender'],
+   story:'The left panel of your AIOS is data wearing pixels: a list of modules, each row styled by its status.',
+   goal:'Add <b>4+ roadmap items</b> using at least <b>2 different statuses</b>, then <b>render</b> the panel.',
+   hints:['Each "add roadmap item" pushes one object {name, status} into a list.','"render roadmap panel" loops the list and draws it — data first, then render.'],
+   check:S=>{ if(S.roadmap.length<4) return 'Only '+S.roadmap.length+' item(s) — add 4+.';
+     if(new Set(S.roadmap.map(r=>r.st)).size<2) return 'Use at least 2 different statuses.';
+     return S.rmShow?null:'Now add "render roadmap panel" to turn data into pixels.'; },
+   lore:'Lesson seven: <b>data-driven UI</b>. You never draw rows by hand — you keep a list and loop it. Change the data, the pixels follow. Your real roadmap panel is 10 objects and one forEach.' },
+ { name:'The Voice', pal:['bg','title','vRule','vFallback'],
+   story:'The final organ: a mind that answers. Before Gemini, your dashboard voice was exactly this — keyword rules.',
+   goal:'Write <b>3+ voice rules</b> and a <b>fallback</b>, then test one in the preview console — make it answer you.',
+   hints:['Each rule: IF question contains your word THEN speak your answer.','Type a question containing one of your keywords in the preview box and press Enter.'],
+   check:S=>{ if(S.rules.length<3) return 'Only '+S.rules.length+' rule(s) — write 3+.';
+     if(!S.fallback) return 'Add a fallback — every IF chain needs an ELSE.';
+     return S.voiceTested?null:'Now test it: ask a question containing one of your keywords in the preview console.'; },
+   lore:'Final lesson: <b>functions & branching</b> — question in, answer out, decided by conditions. You just rebuilt AIOS local mode. The Gemini link swaps your rules for a neural net, but the shape of the code is the same.<br><br><b>◈ You are now an AIOS Architect.</b> Open your real dashboard, hit View JS anywhere — you can read it now.' },
+];
+
+/* ================= PROGRESSION + SAVE ================= */
+let cur = 0, done = [];
+const SAVE_KEY = 'aios_academy_v1';
+function save(){
+  try{ localStorage.setItem(SAVE_KEY, JSON.stringify({cur, done, programs: Object.assign(loadRaw().programs||{}, {[cur]:program})})); }catch(e){}
+}
+function loadRaw(){ try{ return JSON.parse(localStorage.getItem(SAVE_KEY))||{}; }catch(e){ return {}; } }
+function loadLevel(i, fresh=false){
+  cur = i;
+  const L = LEVELS[i];
+  const saved = loadRaw();
+  program = (!fresh && saved.programs && saved.programs[i]) ? saved.programs[i] : [];
+  // palette
+  const pb = document.getElementById('pal-body'); pb.innerHTML='';
+  L.pal.forEach(t=>{
+    const d = BLOCKS[t];
+    const el = document.createElement('div'); el.className='pal-block';
+    el.innerHTML = `<div class="bl-name">${d.name}</div><div class="bl-desc">${d.desc}</div>`;
+    el.onclick = ()=>addBlock(t);
+    pb.appendChild(el);
+  });
+  document.getElementById('goal-story').textContent = L.story;
+  document.getElementById('goal-txt').innerHTML = '<b>LEVEL '+(i+1)+' — '+L.name.toUpperCase()+':</b> '+L.goal;
+  document.getElementById('hint-txt').style.display='none';
+  hintIdx = 0;
+  renderStack(); runProgram(); renderMap();
+}
+function renderMap(){
+  const m = document.getElementById('lvl-map'); m.innerHTML='';
+  LEVELS.forEach((L,i)=>{
+    const el = document.createElement('div');
+    const unlocked = i===0 || done.includes(i-1);
+    el.className = 'lvl-node'+(done.includes(i)?' done':'')+(i===cur?' current':'')+(!unlocked?' locked':'');
+    el.title = 'Level '+(i+1)+' — '+L.name;
+    el.innerHTML = '<span>'+(i+1)+'</span>';
+    if(unlocked) el.onclick = ()=>loadLevel(i);
+    m.appendChild(el);
+  });
+}
+let hintIdx = 0;
+document.getElementById('hint-btn').onclick = ()=>{
+  const L=LEVELS[cur], h=document.getElementById('hint-txt');
+  h.textContent = '◇ ' + L.hints[Math.min(hintIdx, L.hints.length-1)];
+  h.style.display='block'; hintIdx++;
+};
+document.getElementById('check-btn').onclick = ()=>{
+  const L = LEVELS[cur];
+  const fail = state.err || L.check(state);
+  if(fail){
+    const h=document.getElementById('hint-txt');
+    h.textContent = '✗ ' + fail; h.style.display='block';
+    return;
+  }
+  if(!done.includes(cur)) done.push(cur);
+  save();
+  document.getElementById('win-h').textContent = cur===LEVELS.length-1 ? 'Academy Complete' : 'Level '+(cur+1)+' Complete';
+  document.getElementById('win-sub').textContent = LEVELS[cur].name;
+  document.getElementById('win-lore').innerHTML = LEVELS[cur].lore;
+  document.getElementById('win-next').style.display = cur===LEVELS.length-1?'none':'inline-block';
+  document.getElementById('win').classList.add('show');
+  renderMap();
+};
+document.getElementById('win-next').onclick = ()=>{ document.getElementById('win').classList.remove('show'); loadLevel(cur+1); };
+document.getElementById('win-stay').onclick = ()=>document.getElementById('win').classList.remove('show');
+document.getElementById('reset-btn').onclick = ()=>loadLevel(cur, true);
+
+/* boot */
+(function(){
+  const saved = loadRaw();
+  done = saved.done || [];
+  sizePv();
+  loadLevel(Math.min(saved.cur||0, LEVELS.length-1));
+  requestAnimationFrame(frame);
+})();
+</script>
+
+</body>
+</html>
